@@ -14,5 +14,10 @@ urlpatterns = [
     path('request/<int:pk>/approve/', views.approve_request, name='approve_request'),
     path('request/<int:pk>/reject/', views.reject_request, name='reject_request'),
     path('request/<int:pk>/edit/',views.edit_request, name='edit_request'),
+    path('quotation/generate/', views.generate_quotation_link, name='generate_quotation_link'),
+    path('quotation/fill/<str:token>/', views.quotation_fill_view, name='quotation_fill'),
+    path('quotation/view/', views.principal_view_quotations, name='principal_view_quotations'),
+    path('quotation/select/<int:response_id>/', views.select_quotation, name='select_quotation'),
+    path('principal/quotations/<int:batch_id>/',views.principal_view_quotations_batch,name='principal_view_quotations_batch'),
 ]
  

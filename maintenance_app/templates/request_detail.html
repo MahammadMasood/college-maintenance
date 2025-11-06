@@ -1,20 +1,21 @@
 {% extends 'base.html' %}
-{%load static%}
+{% load static %}
 {% block title %}Request Detail{% endblock %}
-  <link rel="icon" href="{% static "images/logo4.jpg" %}">
+<link rel="icon" href="{% static "images/logo4.jpg" %}">
 
 {% block content %}
+<link rel="stylesheet" href="{% static "css/admin.css" %}">
 
-<link rel="stylesheet" href="{%static "css/admin.css" %}">
 <div class="card">
   <div class="card-header">
-    {% if user.is_superuser or user.username == 'principal'%}
-  <div class="text-end mt-3">
-    <a href="{% url 'edit_request' req.pk %}" class="btn btn-warning">Edit Request</a>
+    {% if user.is_superuser or user.username == 'principal' %}
+      <div class="text-end mt-3">
+        <a href="{% url 'edit_request' req.pk %}" class="btn btn-warning">Edit Request</a>
+      </div>
+    {% endif %}
+    <h4><strong>{{ req.title }}</strong> - <small>{{ req.branch }}</small></h4>
   </div>
-{% endif %}
-   <h4> <strong>{{ req.title }}</strong> - <small>{{ req.branch }}</small></h4>
-  </div>
+
   <div class="card-body">
     <p><strong>Branch:</strong> {{ req.branch }}</p>
     <p><strong>Description:</strong><br>{{ req.description }}</p>
@@ -31,7 +32,6 @@
             <th>Brand/Model</th>
             <th>Size</th>
             <th>Usage</th>
-            <th>Remarks</th>
             <th>Quantity</th>
             <th>Price (₹)</th>
             <th>Subtotal (₹)</th>
@@ -39,15 +39,15 @@
         </thead>
         <tbody>
           {% for item in items %}
-          <tr>
-            <td>{{ item.device }}</td>
-            <td>{{ item.brand }}</td>
-            <td>{{ item.size }}</td>
-            <td>{{ item.usage }}</td>
-            <td>{{ item.quantity }}</td>
-            <td>{{ item.price }}</td>
-            <td>{{ item.subtotal }}</td>
-          </tr>
+            <tr>
+              <td>{{ item.device }}</td>
+              <td>{{ item.brand }}</td>
+              <td>{{ item.size }}</td>
+              <td>{{ item.usage }}</td>
+              <td>{{ item.quantity }}</td>
+              <td>₹{{ item.price }}</td>
+              <td>₹{{ item.subtotal|floatformat:2 }}</td>
+            </tr>
           {% endfor %}
         </tbody>
       </table>

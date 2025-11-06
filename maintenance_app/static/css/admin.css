@@ -266,3 +266,6 @@ td form.d-inline {
     width: 100%;
   }
 }
+.dropdown-menu {
+  z-index: 2000 !important;
+}

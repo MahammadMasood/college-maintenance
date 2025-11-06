@@ -8,7 +8,7 @@ from django.contrib.auth.models import User
 from django.contrib.auth.views import LoginView
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth import logout
-import json
+import json,uuid
 from django.core.mail import send_mail
 from django.conf import settings
 from django.core.mail import EmailMessage
@@ -19,8 +19,152 @@ from django.template.loader import render_to_string
 from django.core.mail import EmailMultiAlternatives
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
+import uuid, json
+from django.shortcuts import render, redirect, get_object_or_404
+from .models import MaintenanceRequest, QuotationBatch, QuotationResponse, QuotationItem
+from django.http import JsonResponse
 
 
+def is_admin(user): 
+    try:
+        # Allow both ADMIN and PRINCIPAL roles
+        return user.profile.role in ['ADMIN', 'PRINCIPAL']
+    except Exception:
+        # Fallback for users without profile (like superuser)
+        return user.is_superuser
+
+
+@login_required
+@user_passes_test(is_admin)
+def generate_quotation_link(request):
+    """
+    AJAX endpoint: receives POST with selected_requests[] and returns JSON: {success, link/message}
+    """
+    if request.method == "POST" and request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        selected_ids = request.POST.getlist('selected_requests[]') or request.POST.getlist('selected_requests')
+        if not selected_ids:
+            return JsonResponse({"success": False, "message": "Please select at least one request."})
+
+        # create a quotation batch
+        batch = QuotationBatch.objects.create(
+            requests=json.dumps(selected_ids),
+            token=uuid.uuid4().hex
+        )
+
+        # generate URL for vendor fill page (use quotation_fill with token)
+        try:
+           link = request.build_absolute_uri(reverse('quotation_fill', args=[batch.token]))
+        except Exception as e:
+           # Fallback if reverse fails
+           link = request.build_absolute_uri(f"/quotation/fill/{batch.token}/")
+        return JsonResponse({"success": True, "link": link})
+
+    # If not AJAX or not POST:
+    return JsonResponse({"success": False, "message": "Invalid request."})
+
+
+def quotation_fill_view(request, token):
+    """Vendor fills and submits quotation form."""
+    batch = get_object_or_404(QuotationBatch, token=token)
+    request_ids = batch.get_request_list()
+    requests = MaintenanceRequest.objects.filter(id__in=request_ids)
+
+    # Collect all maintenance request items
+    items = []
+    for req in requests:
+        try:
+            req_items = json.loads(req.selected_items)
+            for i in req_items:
+                items.append({
+                    "request_id": req.id,
+                    "request_title": req.title,
+                    "device": i.get("device", ""),
+                    "brand": i.get("brand", ""),
+                    "quantity": i.get("quantity", 1),
+                })
+        except Exception:
+            continue
+
+    # Handle form submission
+    if request.method == "POST":
+        company_name = request.POST.get("company_name")
+        email = request.POST.get("email")
+
+        if not company_name or not email:
+            messages.error(request, "Company name and email are required.")
+            return render(request, "quotation_fill.html", {"items": items, "batch": batch})
+
+        # Create a new quotation response
+        quotation = QuotationResponse.objects.create(batch=batch, company_name=company_name, email=email)
+
+        total = 0
+        for item in items:
+            try:
+                price = float(request.POST.get(f"price_{item['request_id']}_{item['device']}", 0))
+            except ValueError:
+                price = 0
+
+            subtotal = price * int(item["quantity"])
+            total += subtotal
+
+            QuotationItem.objects.create(
+                quotation=quotation,
+                request_id=item["request_id"],
+                device=item["device"],
+                brand=item["brand"],
+                quantity=item["quantity"],
+                price=price,
+                subtotal=subtotal,
+            )
+
+        quotation.total_amount = total
+        quotation.save()
+
+        messages.success(request, "Your quotation has been submitted successfully!")
+        return redirect(request.path)  # Stay on same page (shows success message)
+
+    return render(request, "quotation_fill.html", {"items": items, "batch": batch})
+
+
+# -------------------------------------------------------------------
+# ✅ Principal: View all batches
+# -------------------------------------------------------------------
+@login_required
+@user_passes_test(is_admin)
+def principal_view_quotations(request):
+    """List all quotation batches."""
+    batches = QuotationBatch.objects.all().order_by("-created_at")
+    return render(request, "quotation_list.html", {"batches": batches})
+
+
+# -------------------------------------------------------------------
+# ✅ Principal: View all quotations for a batch
+# -------------------------------------------------------------------
+@login_required
+@user_passes_test(is_admin)
+def principal_view_quotations_batch(request, batch_id):
+    batch = get_object_or_404(QuotationBatch, id=batch_id)
+    quotations = QuotationResponse.objects.filter(batch=batch).order_by("-submitted_at")
+
+    return render(request, "quotation_batch_detail.html", {
+        "batch": batch,
+        "quotations": quotations,
+    })
+
+# -------------------------------------------------------------------
+# ✅ Principal: Select a specific quotation
+# -------------------------------------------------------------------
+@login_required
+@user_passes_test(is_admin)
+def select_quotation(request, response_id):
+    """Principal selects the best quotation."""
+    response = get_object_or_404(QuotationResponse, id=response_id)
+    QuotationResponse.objects.filter(batch=response.batch).update(selected=False)
+    response.selected = True
+    response.save()
+
+    messages.success(request, f"{response.company_name}'s quotation has been selected successfully.")
+    return redirect("principal_view_quotations_batch", batch_id=response.batch.id)
 
 class CustomLoginView(LoginView):
     template_name = 'registration/login.html'  # Path confirmed
@@ -49,13 +193,6 @@ class CustomLoginView(LoginView):
             return reverse('admin_dashboard')
         return reverse('hod_dashboard')
  
-def is_admin(user): 
-    try:
-        # Allow both ADMIN and PRINCIPAL roles
-        return user.profile.role in ['ADMIN', 'PRINCIPAL']
-    except Exception:
-        # Fallback for users without profile (like superuser)
-        return user.is_superuser
 
 
 def home_redirect(request):
@@ -178,33 +315,44 @@ def new_request(request):
 
     return render(request, 'new_request.html', {'items': items})
 
-
 @login_required
 def request_detail(request, pk):
     req = get_object_or_404(MaintenanceRequest, pk=pk)
-
-    # Decode selected_items JSON if available
     items = []
+
     if req.selected_items:
         try:
             items = json.loads(req.selected_items)
-            # Handle double-encoded JSON (string inside string)
+            # Handle double-encoded JSON if needed
             if isinstance(items, str):
                 items = json.loads(items)
+
+            # Compute subtotal
+            for item in items:
+                try:
+                    price = float(item.get('price', 0))
+                    quantity = int(item.get('quantity', 1))
+                    item['subtotal'] = price * quantity
+                except (ValueError, TypeError):
+                    item['subtotal'] = 0
+
+            print(items)  # 👈 Check console output
+
         except (json.JSONDecodeError, TypeError):
             items = []
 
     return render(request, 'request_detail.html', {
         'req': req,
-        'items': items,  # ✅ matches your template variable
+        'items': items,
     })
+
 
 @never_cache
 @login_required
 @user_passes_test(is_admin)
 def admin_dashboard(request):
-    status_filter = request.GET.get('status')
-    department_filter = request.GET.get('department')
+    status_filter = request.GET.get('status') or ''
+    department_filter = request.GET.get('department') or ''
 
     requests_qs = MaintenanceRequest.objects.order_by('-date_submitted')
 
@@ -221,8 +369,8 @@ def admin_dashboard(request):
     approved = MaintenanceRequest.objects.filter(status='Approved').count()
     rejected = MaintenanceRequest.objects.filter(status='Rejected').count()
 
-    # Distinct departments for dropdown
-    departments = MaintenanceRequest.objects.values_list('branch', flat=True).distinct()
+    # Distinct departments for dropdown (sorted)
+    departments = list(MaintenanceRequest.objects.values_list('branch', flat=True).distinct().order_by('branch'))
 
     context = {
         'requests': requests_qs,
@@ -237,17 +385,21 @@ def admin_dashboard(request):
     return render(request, 'admin_dashboard.html', context)
 
 
-
-
 @login_required
 @user_passes_test(is_admin)
 def approve_request(request, pk):
+    """
+    Approve a single maintenance request.
+    - If AJAX (X-Requested-With), return JSON (success/new_status).
+    - Otherwise behave as before (send email, pdf and redirect).
+    """
     req = get_object_or_404(MaintenanceRequest, pk=pk)
+    # update status and admin remark
     req.status = 'Approved'
     req.admin_remark = request.POST.get('admin_remark', 'Approved by admin')
     req.save()
 
-    # Load selected equipment
+    # Build items list safely
     items = []
     if req.selected_items:
         try:
@@ -257,70 +409,92 @@ def approve_request(request, pk):
         except (json.JSONDecodeError, TypeError):
             items = []
 
-    # Send email
-    hod_email = req.hod.email
-    if hod_email:
-        html_content = render_to_string('request_letter.html', {'request_obj': req, 'items': items})
+    # Try to send email with PDF; if fails, continue but report in console
+    try:
+        hod_email = req.hod.email
+        if hod_email:
+            html_content = render_to_string('request_letter.html', {'request_obj': req, 'items': items})
 
-        # ✅ Safely create and close temp PDF file
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as temp_file:
-            HTML(string=html_content).write_pdf(temp_file.name)
-            pdf_path = temp_file.name
+            # Write PDF to temp file
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as temp_file:
+                HTML(string=html_content).write_pdf(temp_file.name)
+                pdf_path = temp_file.name
 
-        subject = f"Maintenance Request Approved: {req.title}"
-        message = (
-            f"Dear {req.hod.first_name or req.hod.username},\n\n"
-            f"Your maintenance request titled '{req.title}' for branch {req.branch} "
-            f"has been approved.\n\n"
-            f"Total Amount: ₹{req.total_amount}\n\n"
-            f"The detailed request letter (with equipment list) is attached as a PDF.\n\n"
-            f"Thank you,\nAdmin Team"
-        )
+            subject = f"Maintenance Request Approved: {req.title}"
+            message = (
+                f"Dear {req.hod.first_name or req.hod.username},\n\n"
+                f"Your maintenance request titled '{req.title}' for branch {req.branch} "
+                f"has been approved.\n\n"
+                f"Total Amount: ₹{req.total_amount}\n\n"
+                f"The detailed request letter (with equipment list) is attached as a PDF.\n\n"
+                f"Thank you,\nAdmin Team"
+            )
 
-        email = EmailMessage(
-            subject=subject,
-            body=message,
-            from_email=settings.EMAIL_HOST_USER,
-            to=[hod_email],
-        )
+            email = EmailMessage(
+                subject=subject,
+                body=message,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                to=[hod_email],
+            )
 
-        # ✅ Reopen PDF to attach after it’s closed
-        with open(pdf_path, 'rb') as f:
-            email.attach('RequestLetter.pdf', f.read(), 'application/pdf')
+            with open(pdf_path, 'rb') as f:
+                email.attach('RequestLetter.pdf', f.read(), 'application/pdf')
 
-        email.send()
+            email.send(fail_silently=False)
 
-        # ✅ Delete temp file after sending
-        os.remove(pdf_path)
+            # Remove temp file
+            try:
+                os.remove(pdf_path)
+            except OSError:
+                pass
+    except Exception as e:
+        # log exception for debugging (print or logger)
+        print("Error sending approval email/PDF:", e)
 
+    # If AJAX, return JSON
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return JsonResponse({"success": True, "new_status": "Approved"})
+
+    # Non-AJAX: flash message and redirect
     messages.success(request, 'Request approved and letter (with equipment) sent as PDF.')
     return redirect('admin_dashboard')
+
+
 @login_required
 @user_passes_test(is_admin)
 def reject_request(request, pk):
+    """
+    Reject a single maintenance request.
+    - If AJAX, return JSON.
+    - Otherwise behave as before and redirect.
+    """
     req = get_object_or_404(MaintenanceRequest, pk=pk)
     req.status = 'Rejected'
     req.admin_remark = request.POST.get('admin_remark', 'Rejected by admin')
     req.save()
 
-    # Send simple rejection email (no PDF letter)
-    hod_email = req.hod.email
-    if hod_email:
-        subject = f"Maintenance Request Rejected: {req.title}"
-        message = (
-            f"Dear {req.hod.first_name or req.hod.username},\n\n"
-            f"Your maintenance request titled '{req.title}' for branch {req.branch} "
-            f"has been rejected.\n\n"
-            f"Admin Remark: {req.admin_remark}\n\n"
-            f"Total Amount: ₹{req.total_amount}\n\n"
-            f"Thank you,\nAdmin Team"
-        )
-        send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [hod_email])
+    # Try to send rejection email (no PDF required)
+    try:
+        hod_email = req.hod.email
+        if hod_email:
+            subject = f"Maintenance Request Rejected: {req.title}"
+            message = (
+                f"Dear {req.hod.first_name or req.hod.username},\n\n"
+                f"Your maintenance request titled '{req.title}' for branch {req.branch} "
+                f"has been rejected.\n\n"
+                f"Admin Remark: {req.admin_remark}\n\n"
+                f"Total Amount: ₹{req.total_amount}\n\n"
+                f"Thank you,\nAdmin Team"
+            )
+            send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [hod_email], fail_silently=False)
+    except Exception as e:
+        print("Error sending rejection email:", e)
 
-    messages.success(request, 'Request rejected and email notification sent .')
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return JsonResponse({"success": True, "new_status": "Rejected"})
+
+    messages.success(request, 'Request rejected and email notification sent.')
     return redirect('admin_dashboard')
-
-
 
 @login_required
 @user_passes_test(is_admin)
@@ -367,7 +541,7 @@ def edit_request(request, pk):
                 req.selected_items = None
         except json.JSONDecodeError:
             messages.error(request, "Invalid equipment data. Items not saved.")
-            return redirect('request_detail', pk=req.pk)
+            return redirect('admin_dashboard')
 
         # Assign total
         try:

@@ -4,9 +4,8 @@
   {% load static %}
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title >KVG Polytechnic | Maintenance Portal</title>
-  <link rel="icon" href="{% static "images/logo4.jpg" %}">
-
+  <title>KVG Polytechnic | Maintenance Portal</title>
+  <link rel="icon" href="{% static 'images/logo4.jpg' %}">
   <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet" />
   <link rel="stylesheet" href="{% static 'css/homepage.css' %}">
 </head>
@@ -24,9 +23,13 @@
       <img class="logo-img" src="{% static 'images/home1.png' %}" alt="KVG Logo" />
       <div class="logo">KVG Polytechnic</div>
     </div>
-    <button id="menuToggle" class="menu-toggle" aria-label="Open Menu">
-      <i class="bx bx-menu"></i>
-    </button>
+
+    <div class="nav-right">
+      <img src="{% static 'images/logo1.png' %}" alt="Portal Logo" class="nav-logo">
+      <button id="menuToggle" class="menu-toggle" aria-label="Open Menu">
+        <i class="bx bx-menu"></i>
+      </button>
+    </div>
   </header>
 
   <!-- Side Menu -->
@@ -48,7 +51,6 @@
   <!-- Hero Section -->
   <section class="hero" id="home">
     <div class="hero-content">
-      <img src="{% static 'images/logo7.png' %}" alt="KVG Logo" class="hero-logo">
       <div class="hero-text">
         <h1>Welcome</h1>
         <p>Empowering your campus with smarter maintenance management.</p>
@@ -62,7 +64,10 @@
     <div class="about">
       <h2>About the Portal</h2>
       <p>
-    The College Maintenance Portal allows staff to send maintenance requests directly to the principal. The principal reviews each request and can either approve or reject it based on priority and need. Approved requests are forwarded to the Staffs. The portal also keeps track of item prices and expenses, helping in budget management and ensuring a smooth, transparent maintenance process within the college.
+        The College Maintenance Portal allows staff to send maintenance requests directly to the principal. 
+        The principal reviews each request and can either approve or reject it based on priority and need. 
+        Approved requests are forwarded to the staff. The portal also keeps track of item prices and expenses, 
+        helping in budget management and ensuring a smooth, transparent maintenance process within the college.
       </p>
     </div>
     <div class="contact">
@@ -77,6 +82,7 @@
 
   <!-- Footer -->
   <footer class="footer-box">
+    <p>Rithwik Musthak Masood Milan Akshay</p>
     <p>© Tech Mavericks | All Rights Reserved</p>
   </footer>
 

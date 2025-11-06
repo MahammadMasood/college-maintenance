@@ -1,5 +1,57 @@
 from django.db import models
 from django.contrib.auth.models import User
+import uuid
+from django.db import models
+from django.utils import timezone
+import json
+
+
+class QuotationBatch(models.Model):
+    """Batch of requests grouped by Principal to send for quotation."""
+    requests = models.TextField(help_text="JSON list of request IDs")
+    token = models.CharField(max_length=64, unique=True, default=uuid.uuid4().hex)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self):
+        return f"QuotationBatch #{self.id}"
+
+    def get_request_list(self):
+        try:
+            return json.loads(self.requests)
+        except json.JSONDecodeError:
+            return []
+
+
+class QuotationResponse(models.Model):
+    """Response submitted by a company/vendor."""
+    batch = models.ForeignKey(QuotationBatch, on_delete=models.CASCADE, related_name='responses')
+    company_name = models.CharField(max_length=255)
+    email = models.EmailField()
+    submitted_at = models.DateTimeField(default=timezone.now)
+    total_amount = models.FloatField(default=0)
+    selected = models.BooleanField(default=False)
+
+    def __str__(self):
+        return f"{self.company_name} (Batch #{self.batch.id})"
+
+
+class QuotationItem(models.Model):
+    """Each item’s quotation price under a response."""
+    quotation = models.ForeignKey(QuotationResponse, on_delete=models.CASCADE, related_name='items')
+    request = models.ForeignKey('MaintenanceRequest', on_delete=models.CASCADE)
+    device = models.CharField(max_length=255)
+    brand = models.CharField(max_length=255, blank=True, null=True)
+    quantity = models.IntegerField(default=1)
+    price = models.FloatField(default=0)
+    subtotal = models.FloatField(default=0)
+
+    def save(self, *args, **kwargs):
+        self.subtotal = self.price * self.quantity
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.device} - {self.price}"
+
 class Profile(models.Model):
     ROLE_CHOICES = (('HOD','Head of Department'),('ADMIN','Principal/Admin'))
     user = models.OneToOneField(User, on_delete=models.CASCADE)

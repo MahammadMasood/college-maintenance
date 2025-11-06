@@ -1,113 +1,207 @@
-<!DOCTYPE html>
+{% load static %}
+<!doctype html>
 <html lang="en">
 <head>
-  {% load static %}
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin Dashboard | College Maintenance Portal</title>
-  <link rel="icon" href="{% static "images/logo4.jpg" %}">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Principal Dashboard | Maintenance Portal</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="{% static 'css/admin.css' %}">
 </head>
 <body>
-<header>
-  <nav class="navbar">
-    <div class="logo">College Maintenance Portal</div>
-    <ul class="nav-links">
-      <li><a href="{% url 'admin_dashboard' %}">Dashboard</a></li>
-<li class="dropdown-container">
-  <a id="deptLink">Departments ▾</a>
-  <div class="dropdown" id="deptDropdown">
-    <a href="?department=CSE">CSE</a>
-    <a href="?department=EEE">EEE</a>
-    <a href="?department=ME">ME</a>
-    <a href="?department=CE">CE</a>
-    <a href="?department=ECE">ECE</a>
-    <a href="?department=ATE">ATE</a>
-    <a href="?department=GENERAL">GENERAL</a>
+
+<!-- Navbar -->
+<nav class="navbar navbar-expand-lg navbar-dark" style="background:#003366;">
+  <div class="container">
+    <a class="navbar-brand fw-bold" href="{% url 'admin_dashboard' %}">College Maintenance Portal</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navCollapse">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+
+    <div class="collapse navbar-collapse" id="navCollapse">
+      <ul class="navbar-nav ms-auto align-items-center">
+        <li class="nav-item"><a class="nav-link" href="{% url 'admin_dashboard' %}">Dashboard</a></li>
+
+        <!-- Departments dropdown (dynamic) -->
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" href="#" id="deptMenu" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+            Departments
+          </a>
+          <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="deptMenu">
+            <li><a class="dropdown-item" href="{% url 'admin_dashboard' %}">All Departments</a></li>
+            {% for d in departments %}
+              <li><a class="dropdown-item" href="?department={{ d }}">{{ d }}</a></li>
+            {% endfor %}
+          </ul>
+        </li>
+
+        <li class="nav-item"><a class="nav-link" href="{% url 'principal_view_quotations' %}">View Quotations</a></li>
+
+        <li class="nav-item ms-2">
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button class="logout-btn btn btn-warning btn-sm">Logout</button>
+          </form>
+        </li>
+      </ul>
+    </div>
   </div>
-</li>
+</nav>
 
+<!-- Messages -->
+<div id="messagesContainer" class="container mt-3">
+  {% if messages %}
+    {% for message in messages %}
+      <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+      </div>
+    {% endfor %}
+  {% endif %}
+</div>
 
+<!-- Dashboard content -->
+<section class="container mt-4">
+  <h1 class="text-center mb-2">Principal’s Dashboard</h1>
+  <p class="text-center text-muted mb-4">Select requests and send them to companies for quotations.</p>
 
-      <li><a href="#table">Reports</a></li>
-      <li>
-        <form method="post" action="{% url 'logout' %}">
-          {% csrf_token %}
-          <button class="logout-btn">Logout</button>
-        </form>
-      </li>
-    </ul>
-  </nav>
-</header>
+  <!-- Cards -->
+  <div class="row g-3 mb-4 text-center">
+    <div class="col-6 col-md-3">
+      <a class="text-decoration-none" href="{% url 'admin_dashboard' %}">
+        <div class="card p-3 shadow-sm">
+          <h6>Total Requests</h6>
+          <div class="fs-4 fw-bold">{{ total }}</div>
+        </div>
+      </a>
+    </div>
 
-<section class="dashboard">
-  <h1>Principal’s Dashboard</h1>
-  <p>Welcome back! Here’s an overview of all maintenance activities across departments.</p>
+    <div class="col-6 col-md-3">
+      <a class="text-decoration-none" href="?status=Pending">
+        <div class="card p-3 shadow-sm">
+          <h6>Pending</h6>
+          <div class="fs-4 fw-bold">{{ pending }}</div>
+        </div>
+      </a>
+    </div>
 
-  <!-- Summary Cards -->
-  <div class="cards">
-    <a href="{% url 'admin_dashboard' %}" class="card {% if not status_filter %}active{% endif %}">
-      <h3>Total Requests</h3><p>{{ total }}</p>
-    </a>
-    <a href="?status=Pending" class="card {% if status_filter == 'Pending' %}active{% endif %}">
-      <h3>Pending Requests</h3><p>{{ pending }}</p>
-    </a>
-    <a href="?status=Approved" class="card {% if status_filter == 'Approved' %}active{% endif %}">
-      <h3>Approved</h3><p>{{ approved }}</p>
-    </a>
-    <a href="?status=Rejected" class="card {% if status_filter == 'Rejected' %}active{% endif %}">
-      <h3>Rejected</h3><p>{{ rejected }}</p>
-    </a>
+    <div class="col-6 col-md-3">
+      <a class="text-decoration-none" href="?status=Approved">
+        <div class="card p-3 shadow-sm">
+          <h6>Approved</h6>
+          <div class="fs-4 fw-bold">{{ approved }}</div>
+        </div>
+      </a>
+    </div>
+
+    <div class="col-6 col-md-3">
+      <a class="text-decoration-none" href="?status=Rejected">
+        <div class="card p-3 shadow-sm">
+          <h6>Rejected</h6>
+          <div class="fs-4 fw-bold">{{ rejected }}</div>
+        </div>
+      </a>
+    </div>
   </div>
 
-  <!-- Requests Table -->
-  <div class="table-section" id="table">
-    <h2>Maintenance Requests</h2>
-    {% if requests %}
-    <table>
-      <thead>
+  <!-- Filters -->
+  <form method="get" class="row g-3 mb-4">
+    <div class="col-md-4">
+      <select name="status" class="form-select">
+        <option value="">All Status</option>
+        <option value="Pending" {% if status_filter == "Pending" %}selected{% endif %}>Pending</option>
+        <option value="Approved" {% if status_filter == "Approved" %}selected{% endif %}>Approved</option>
+        <option value="Rejected" {% if status_filter == "Rejected" %}selected{% endif %}>Rejected</option>
+      </select>
+    </div>
+    <div class="col-md-4">
+      <select name="department" class="form-select">
+        <option value="">All Departments</option>
+        {% for dept in departments %}
+          <option value="{{ dept }}" {% if dept == department_filter %}selected{% endif %}>{{ dept }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-4">
+      <button type="submit" class="btn btn-primary w-100">Apply Filters</button>
+    </div>
+  </form>
+
+<!-- Requests Table -->
+<div class="card p-3 shadow-sm">
+  <h4 class="mb-3 text-center">Maintenance Requests</h4>
+
+  {% if requests %}
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead class="table-dark">
         <tr>
+          <th style="width:48px"><input id="selectAll" type="checkbox"></th>
+          <th>ID</th>
           <th>Department</th>
-          <th>Issue</th>
+          <th>Title</th>
+          <th>Date</th>
           <th>Status</th>
-          <th>Action</th>
+          <th>Actions</th>
           <th>View</th>
         </tr>
       </thead>
       <tbody>
         {% for r in requests %}
         <tr>
+          <td>
+            <input class="req-checkbox" data-id="{{ r.id }}" type="checkbox" value="{{ r.id }}">
+          </td>
+          <td>{{ r.id }}</td>
           <td>{{ r.branch }}</td>
           <td>{{ r.title }}</td>
+          <td>{{ r.date_submitted|date:"d M Y, H:i" }}</td>
           <td><span class="status {{ r.status }}">{{ r.status }}</span></td>
           <td>
-            <form method="post" action="{% url 'approve_request' r.pk %}" class="d-inline">
+           <form method="post" action="{% url 'approve_request' r.id %}" class="d-inline ajax-form">
               {% csrf_token %}
-              <button class="btn-action" style="background:#28a745;">Approve</button>
+              <button type="submit" class="btn btn-success btn-sm">Approve</button>
             </form>
-            <form method="post" action="{% url 'reject_request' r.pk %}" class="d-inline">
+              <form method="post" action="{% url 'reject_request' r.id %}" class="d-inline ms-1 ajax-form">
               {% csrf_token %}
-              <button class="btn-action" style="background:#dc3545;">Reject</button>
+              <button type="submit" class="btn btn-danger btn-sm">Reject</button>
             </form>
           </td>
-          <td><a href="{% url 'request_detail' r.pk %}" class="btn-action">View</a></td>
+          <td>
+            <a class="btn btn-primary btn-sm" href="{% url 'request_detail' r.id %}">View</a>
+          </td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
-    {% else %}
-    <p class="text-muted text-center">No maintenance requests available.</p>
-    {% endif %}
   </div>
+
+  <!-- Quotation controls -->
+  <div class="d-flex flex-column flex-md-row justify-content-between align-items-center gap-2 mt-3">
+    <div class="d-flex gap-2">
+      <button type="button" id="sendQuotationBtn" class="btn btn-warning">Send Selected to Quotation</button>
+      <button type="button" id="showLastLinkBtn" class="btn btn-outline-secondary" style="display:none;">Show Last Link</button>
+    </div>
+    <div id="generatedLinkArea" style="word-break:break-all;"></div>
+  </div>
+
+  {% else %}
+    <p class="text-center text-muted my-4">No maintenance requests available.</p>
+  {% endif %}
+</div>
 </section>
 
-<footer>
-  <p>© TECH MAVERICKS | All Rights Reserved</p>
+<footer class="mt-4 mb-4 text-center">
+  <small>© 2025 Maintenance Management System</small>
 </footer>
-<script id="departments-data" type="application/json">
-  {{ departments|safe|json_script:"departments-data" }}
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  const generateUrl = "{% url 'generate_quotation_link' %}";
+  // Make CSRF_TOKEN available globally
+  window.CSRF_TOKEN = "{{ csrf_token }}";
 </script>
 <script src="{% static 'js/script.js' %}"></script>
-
 </body>
 </html>
